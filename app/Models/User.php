@@ -23,6 +23,7 @@ class User extends Authenticatable
 
     const CLIENT_TYPE_POLITICIAN = 'politician';
     const CLIENT_TYPE_BUSINESS = 'business';
+    const CLIENT_TYPE_CORPORATES = 'corporates';
     const CLIENT_TYPE_PERSONAL = 'personal';
 
     const CREATED_BY_SELF = 0;
@@ -115,6 +116,7 @@ class User extends Authenticatable
         return [
             self::CLIENT_TYPE_POLITICIAN => 'Politician / Leader',
             self::CLIENT_TYPE_BUSINESS => 'Business / Enterprise',
+            self::CLIENT_TYPE_CORPORATES => 'Corporates',
             self::CLIENT_TYPE_PERSONAL => 'Creator / Personal',
         ];
     }
@@ -133,6 +135,7 @@ class User extends Authenticatable
         return match ($this->client_type) {
             self::CLIENT_TYPE_POLITICIAN => 'orange',
             self::CLIENT_TYPE_BUSINESS => 'teal',
+            self::CLIENT_TYPE_CORPORATES => 'indigo',
             self::CLIENT_TYPE_PERSONAL => 'purple',
             default => 'secondary',
         };
@@ -218,6 +221,16 @@ class User extends Authenticatable
     public function isUser(): bool
     {
         return $this->role === self::ROLE_USER;
+    }
+
+    public function isCorporateClient(): bool
+    {
+        return $this->client_type === self::CLIENT_TYPE_CORPORATES;
+    }
+
+    public function showsPoliticalHeaders(): bool
+    {
+        return !$this->isCorporateClient();
     }
 
     public function isActive(): bool

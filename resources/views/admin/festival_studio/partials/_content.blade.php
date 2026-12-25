@@ -81,7 +81,7 @@
                             <img src="{{ $template->image_url }}" alt="{{ $template->title }}" class="fs-template-preview-img w-100 h-100" loading="lazy">
                             
                             {{-- Top Party Badge --}}
-                            @if($template->party)
+                            @if($template->party && ($showPoliticalHeaders ?? true))
                                 <div class="position-absolute top-0 start-0 m-2.5 d-flex gap-1 z-1">
                                     <span class="badge bg-dark text-white rounded-pill shadow-xs" style="font-size: 11px; padding: 4px 10px;">
                                         {{ $template->party->short_code }}

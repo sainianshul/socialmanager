@@ -1179,10 +1179,16 @@
                 setCandidatePosition(0, 0, triggerCompose);
             }
 
+            var studioShowsPoliticalHeaders = @json($showPoliticalHeaders ?? true);
+
             function collectPanelDesignPayload(tplId) {
                 var fStyle = document.getElementById('panel-footer-style')?.value || 'dual_ribbon_badge';
-                var hLayout = document.getElementById('panel-header-layout')?.value || 'full_width_strip';
-                var stripId = document.getElementById('panel-strip-id')?.value;
+                var hLayout = studioShowsPoliticalHeaders
+                    ? (document.getElementById('panel-header-layout')?.value || 'full_width_strip')
+                    : 'none';
+                var stripId = studioShowsPoliticalHeaders
+                    ? document.getElementById('panel-strip-id')?.value
+                    : null;
                 var lShape = document.getElementById('panel-leader-shape')?.value || 'circle';
                 var lBorder = document.getElementById('panel-leader-border')?.value || '#FF9933';
                 var lSize = document.getElementById('panel-leader-size')?.value || '104';
@@ -1204,7 +1210,7 @@
                     candidate_scale: parseInt(candScale),
                     candidate_offset_x: parseInt(candOffX) || 0,
                     candidate_offset_y: parseInt(candOffY) || 0,
-                    include_strip: (hLayout !== 'none'),
+                    include_strip: studioShowsPoliticalHeaders && (hLayout !== 'none'),
                     show_social_handles: isSocial,
                     strip_id: stripId ? parseInt(stripId) : null,
                     candidate_name: candName || null,

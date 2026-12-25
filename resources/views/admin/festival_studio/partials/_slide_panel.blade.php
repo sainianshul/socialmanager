@@ -5,6 +5,7 @@
     $userName = $userBranding?->effective_name ?? auth()->user()->name;
     $userParty = $userBranding?->party?->short_code ?? 'Universal';
     $activeCutout = $userCutout ?? ($userBranding?->defaultImage?->cutout_url);
+    $showPoliticalHeaders = $showPoliticalHeaders ?? (auth()->user()?->showsPoliticalHeaders() ?? true);
     $captionText = ($selectedFestival->ready_caption ?? '') . ($selectedFestival->hashtags ? "\n\n" . $selectedFestival->hashtags : '');
     $isToday = $selectedFestival->festival_date->isToday();
     $targetTime = $isToday ? now()->addMinutes(10)->format('H:i') : '08:00';
@@ -147,14 +148,16 @@
                 {{-- RIGHT COLUMN: Pure-White Clean Inspector --}}
                 <div class="col-lg-6">
 
-                    {{-- Clean Two Tabs --}}
+                    {{-- Clean Two Tabs (Hide Top Leaders for Corporates) --}}
                     <div class="studio-segmented-bar p-1 rounded-3 mb-3 d-flex gap-1">
                         <button type="button" class="btn btn-sm flex-fill rounded-2 py-2 fw-semibold studio-seg-tab active" id="panel-inspector-tab-branding" data-inspector-target="branding">
                             My Photo &amp; Ribbon
                         </button>
-                        <button type="button" class="btn btn-sm flex-fill rounded-2 py-2 fw-medium studio-seg-tab" id="panel-inspector-tab-header" data-inspector-target="header">
-                            Top Leaders
-                        </button>
+                        @if($showPoliticalHeaders)
+                            <button type="button" class="btn btn-sm flex-fill rounded-2 py-2 fw-medium studio-seg-tab" id="panel-inspector-tab-header" data-inspector-target="header">
+                                Top Leaders
+                            </button>
+                        @endif
                     </div>
 
                     {{-- ===================================================== --}}
@@ -336,6 +339,7 @@
                         </div>
                     </div>
 
+                    @if($showPoliticalHeaders)
                     {{-- ===================================================== --}}
                     {{-- TAB 2: TOP LEADERS                                    --}}
                     {{-- ===================================================== --}}
@@ -459,6 +463,7 @@
                             </div>
                         </div>
                     </div>
+                    @endif
 
                 </div>
 

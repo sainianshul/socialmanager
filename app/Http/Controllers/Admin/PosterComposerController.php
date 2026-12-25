@@ -70,13 +70,17 @@ class PosterComposerController extends Controller
             $branding = $user->defaultBranding ?? $user->brandings()->first();
         }
 
+        $showPoliticalHeaders = !$user || $user->showsPoliticalHeaders();
+
         // 3. Resolve Leadership Strip (User Custom First, then Party Official Default)
-        $strip = LeaderStrip::resolveFor($user, $template, $branding, !empty($validated['strip_id']) ? (int)$validated['strip_id'] : null);
+        $strip = $showPoliticalHeaders
+            ? LeaderStrip::resolveFor($user, $template, $branding, !empty($validated['strip_id']) ? (int)$validated['strip_id'] : null)
+            : null;
 
         // 4. Compose Options
         $options = [
             'preset_key'            => $validated['preset_key'] ?? $template->preset_key,
-            'include_strip'         => $request->has('include_strip') ? $request->boolean('include_strip') : true,
+            'include_strip'         => $showPoliticalHeaders ? ($request->has('include_strip') ? $request->boolean('include_strip') : true) : false,
             'show_social_handles'   => $request->has('show_social_handles') ? $request->boolean('show_social_handles') : true,
             'cutout_url'            => $validated['cutout_url'] ?? null,
             'candidate_name'        => $validated['candidate_name'] ?? null,
@@ -92,7 +96,10 @@ class PosterComposerController extends Controller
             $options['layout_config']['footer']['style'] = $request->input('footer_style');
         }
 
-        if ($request->filled('header_layout')) {
+        if (!$showPoliticalHeaders) {
+            $options['include_strip'] = false;
+            $options['layout_config']['header']['enabled'] = false;
+        } elseif ($request->filled('header_layout')) {
             $hLayout = $request->input('header_layout');
             if ($hLayout === 'none') {
                 $options['include_strip'] = false;

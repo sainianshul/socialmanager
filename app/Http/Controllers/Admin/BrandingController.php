@@ -92,7 +92,7 @@ class BrandingController extends Controller
             'display_name'     => 'required|string|max:150',
             'hindi_name'       => 'nullable|string|max:150',
             'designation'      => 'nullable|string|max:150',
-            'client_type'      => 'nullable|in:politician,business,personal',
+            'client_type'      => ['nullable', \Illuminate\Validation\Rule::in(array_keys(\App\Models\User::getClientTypeList()))],
             'party_id'         => 'nullable|exists:political_parties,id',
             'phone_number'     => 'nullable|string|max:30',
             'facebook_handle'  => 'nullable|string|max:100',
@@ -117,7 +117,7 @@ class BrandingController extends Controller
         $branding->hindi_name = $validated['hindi_name'] ?? null;
         $branding->designation = $validated['designation'] ?? null;
         $branding->client_type = $clientType;
-        $branding->party_id = $validated['party_id'] ?? null;
+        $branding->party_id = ($clientType === User::CLIENT_TYPE_CORPORATES) ? null : ($validated['party_id'] ?? null);
         $branding->phone_number = $validated['phone_number'] ?? null;
         $branding->facebook_handle = $validated['facebook_handle'] ?? null;
         $branding->instagram_handle = $validated['instagram_handle'] ?? null;

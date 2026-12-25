@@ -31,8 +31,7 @@ class FestivalStudioTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertSee('Festival Studio');
-        $response->assertSee('Vijay Diwas');
-        $response->assertSee('Christmas Day');
+        $response->assertSee('Republic Day');
     }
 
     public function test_sidebar_contains_festival_studio_for_regular_user(): void

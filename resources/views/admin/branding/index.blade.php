@@ -261,8 +261,12 @@
                             </div>
                         </button>
 
+                        @php
+                            $isCorporateUser = ($branding->client_type ?? $user->client_type) === \App\Models\User::CLIENT_TYPE_CORPORATES;
+                        @endphp
+
                         {{-- Tab 2: Political Party --}}
-                        <button class="bs-nav-link" id="tab-party-btn" data-bs-toggle="pill" data-bs-target="#pane-party" type="button" role="tab" aria-controls="pane-party" aria-selected="false">
+                        <button class="bs-nav-link {{ $isCorporateUser ? 'd-none' : '' }}" id="tab-party-btn" data-bs-toggle="pill" data-bs-target="#pane-party" type="button" role="tab" aria-controls="pane-party" aria-selected="false">
                             <div class="bs-nav-icon">
                                 <i class="ti ti-flag"></i>
                             </div>
@@ -284,7 +288,7 @@
                         </button>
 
                         {{-- Link 4: Leadership Header Strips (Opens Dedicated Page) --}}
-                        <a href="{{ route('admin.leader-strips.index') }}" class="bs-nav-link text-decoration-none" id="nav-strips-link">
+                        <a href="{{ route('admin.leader-strips.index') }}" class="bs-nav-link text-decoration-none {{ $isCorporateUser ? 'd-none' : '' }}" id="nav-strips-link">
                             <div class="bs-nav-icon">
                                 <i class="ti ti-layout-navbar"></i>
                             </div>
@@ -360,6 +364,9 @@
                                         </option>
                                         <option value="business" {{ old('client_type', $branding->client_type ?? $user->client_type) === 'business' ? 'selected' : '' }}>
                                             Business / Organization
+                                        </option>
+                                        <option value="corporates" {{ old('client_type', $branding->client_type ?? $user->client_type) === 'corporates' ? 'selected' : '' }}>
+                                            Corporates
                                         </option>
                                         <option value="personal" {{ old('client_type', $branding->client_type ?? $user->client_type) === 'personal' ? 'selected' : '' }}>
                                             Personal Brand / Creator
@@ -1127,6 +1134,26 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             }
         });
+    }
+    var clientTypeSelect = document.getElementById('input-client-type');
+    var partyTabBtn = document.getElementById('tab-party-btn');
+    var stripsNavLink = document.getElementById('nav-strips-link');
+
+    function syncBrandingClientTypeVisibility() {
+        if (!clientTypeSelect) return;
+        var isCorporates = clientTypeSelect.value === 'corporates';
+        if (partyTabBtn) partyTabBtn.classList.toggle('d-none', isCorporates);
+        if (stripsNavLink) stripsNavLink.classList.toggle('d-none', isCorporates);
+
+        if (isCorporates && partyTabBtn && partyTabBtn.classList.contains('active')) {
+            var generalTabBtn = document.getElementById('tab-general-btn');
+            if (generalTabBtn) generalTabBtn.click();
+        }
+    }
+
+    if (clientTypeSelect) {
+        clientTypeSelect.addEventListener('change', syncBrandingClientTypeVisibility);
+        syncBrandingClientTypeVisibility();
     }
 });
 </script>

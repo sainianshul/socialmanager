@@ -21,6 +21,10 @@ class LeaderStripController extends Controller
      */
     protected function resolveContentAdminStatus($user): bool
     {
+        if ($user->isCorporateClient()) {
+            abort(403, 'Leadership strips are not available for corporate accounts.');
+        }
+
         if ($user->isManager() && !$user->canManageContent()) {
             abort(403, 'You do not have permission to manage political leader strips.');
         }

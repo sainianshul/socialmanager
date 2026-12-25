@@ -73,24 +73,32 @@ class FestivalStudioController extends Controller
             $scheduledFestivalIds = array_values(array_unique($scheduledFestivalIds));
         }
 
+        $showPoliticalHeaders = !$user || $user->showsPoliticalHeaders();
         $userBranding = $user ? ($user->defaultBranding ?? $user->brandings()->first()) : null;
         $partyId = $userBranding?->party_id;
 
-        $userStrips = $user 
-            ? $user->leaderStrips()->with(['leaders', 'party'])->orderByDesc('is_default')->get() 
-            : collect();
+        if ($showPoliticalHeaders) {
+            $userStrips = $user 
+                ? $user->leaderStrips()->with(['leaders', 'party'])->orderByDesc('is_default')->get() 
+                : collect();
 
-        $activeStrip = LeaderStrip::resolveFor($user, $templates->first(), $userBranding);
+            $activeStrip = LeaderStrip::resolveFor($user, $templates->first(), $userBranding);
 
-        $systemStrips = LeaderStrip::where('is_system', true)
-            ->when($partyId, fn($q) => $q->where('party_id', $partyId))
-            ->with(['leaders', 'party'])
-            ->orderByDesc('is_default')
-            ->get();
-        if ($systemStrips->isEmpty()) {
-            $systemStrips = LeaderStrip::where('is_system', true)->with(['leaders', 'party'])->orderByDesc('is_default')->get();
+            $systemStrips = LeaderStrip::where('is_system', true)
+                ->when($partyId, fn($q) => $q->where('party_id', $partyId))
+                ->with(['leaders', 'party'])
+                ->orderByDesc('is_default')
+                ->get();
+            if ($systemStrips->isEmpty()) {
+                $systemStrips = LeaderStrip::where('is_system', true)->with(['leaders', 'party'])->orderByDesc('is_default')->get();
+            }
+            $allStrips = $userStrips->merge($systemStrips)->unique('id');
+        } else {
+            $userStrips = collect();
+            $systemStrips = collect();
+            $allStrips = collect();
+            $activeStrip = null;
         }
-        $allStrips = $userStrips->merge($systemStrips)->unique('id');
 
         $defaultImg = $userBranding?->defaultImage ?? ($user ? $user->brandingImages()->where('is_default', true)->first() : null);
 
@@ -129,7 +137,8 @@ class FestivalStudioController extends Controller
                     'userBranding',
                     'userCutout',
                     'userImages',
-                    'accounts'
+                    'accounts',
+                    'showPoliticalHeaders'
                 ))->render(),
             ]);
         }
@@ -151,7 +160,8 @@ class FestivalStudioController extends Controller
             'activeStrip',
             'allStrips',
             'systemStrips',
-            'userStrips'
+            'userStrips',
+            'showPoliticalHeaders'
         ));
     }
 
@@ -256,9 +266,12 @@ class FestivalStudioController extends Controller
             try {
                 $composer = app(\App\Services\PosterComposer::class);
                 $branding = $user->defaultBranding ?? $user->brandings()->first();
+                $showPoliticalHeaders = $user->showsPoliticalHeaders();
                 $stripId = $request->input('strip_id');
-                $strip = LeaderStrip::resolveFor($user, $template, $branding, $stripId ? (int)$stripId : null);
-                $includeStrip = $request->boolean('include_strip', true);
+                $strip = $showPoliticalHeaders
+                    ? LeaderStrip::resolveFor($user, $template, $branding, $stripId ? (int)$stripId : null)
+                    : null;
+                $includeStrip = $showPoliticalHeaders ? $request->boolean('include_strip', true) : false;
                 $showSocialHandles = $request->boolean('show_social_handles', true);
 
                 $options = [
@@ -284,19 +297,24 @@ class FestivalStudioController extends Controller
                     $options['layout_config']['footer']['style'] = $footerStyle;
                 }
 
-                // If header is fixed on template, enforce it
-                if (!empty($templateConfig['header']['is_fixed']) && isset($templateConfig['header']['layout'])) {
-                    $headerLayout = $templateConfig['header']['layout'];
-                }
-                if (!empty($headerLayout)) {
-                    if ($headerLayout === 'none') {
-                        $options['include_strip'] = false;
-                        $options['layout_config']['header']['enabled'] = false;
-                    } else {
-                        $options['include_strip'] = true;
-                        $options['layout_config']['header']['enabled'] = true;
-                        $options['layout_config']['header']['layout'] = $headerLayout;
-                        $options['layout_config']['header']['mode'] = ($headerLayout === 'party_group_cutout') ? 'party_group_cutout' : 'individual_chips';
+                if (!$showPoliticalHeaders) {
+                    $options['include_strip'] = false;
+                    $options['layout_config']['header']['enabled'] = false;
+                } else {
+                    // If header is fixed on template, enforce it
+                    if (!empty($templateConfig['header']['is_fixed']) && isset($templateConfig['header']['layout'])) {
+                        $headerLayout = $templateConfig['header']['layout'];
+                    }
+                    if (!empty($headerLayout)) {
+                        if ($headerLayout === 'none') {
+                            $options['include_strip'] = false;
+                            $options['layout_config']['header']['enabled'] = false;
+                        } else {
+                            $options['include_strip'] = true;
+                            $options['layout_config']['header']['enabled'] = true;
+                            $options['layout_config']['header']['layout'] = $headerLayout;
+                            $options['layout_config']['header']['mode'] = ($headerLayout === 'party_group_cutout') ? 'party_group_cutout' : 'individual_chips';
+                        }
                     }
                 }
 
