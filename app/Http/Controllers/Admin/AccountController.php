@@ -19,11 +19,15 @@ class AccountController extends Controller
     {
         $user = auth()->user();
 
+        if (!$user->isAdmin() && !$user->orgCanManageAccounts()) {
+            abort(403, 'You do not have permission to manage connected accounts.');
+        }
+
         $query = Account::with('user')->latest();
 
-        // If not Admin, restrict to logged-in user's accounts
+        // If not Admin, restrict to logged-in user's accessible organization accounts
         if (!$user->isAdmin()) {
-            $query->where('user_id', $user->id);
+            $query->accessibleTo($user);
         } elseif ($request->filled('user_id')) {
             $query->where('user_id', $request->user_id);
         }
@@ -47,7 +51,7 @@ class AccountController extends Controller
         // Calculate summary stats
         $statsQuery = Account::query();
         if (!$user->isAdmin()) {
-            $statsQuery->where('user_id', $user->id);
+            $statsQuery->accessibleTo($user);
         }
 
         $totalAccounts = (clone $statsQuery)->count();
@@ -412,7 +416,11 @@ class AccountController extends Controller
     private function authorizeAccount(Account $account): void
     {
         $user = auth()->user();
-        if (!$user->isAdmin() && $account->user_id !== $user->id) {
+        if ($user->isAdmin()) {
+            return;
+        }
+
+        if (!$user->orgCanManageAccounts() || !Account::accessibleTo($user)->where('id', $account->id)->exists()) {
             abort(403, 'Unauthorized access to this social account.');
         }
     }

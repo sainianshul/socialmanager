@@ -59,6 +59,16 @@ Route::prefix('admin')->group(function () {
                 Route::delete('{strip}', [\App\Http\Controllers\Admin\LeaderStripController::class, 'destroy'])->name('destroy');
             });
 
+            // Organization Team Members (Organization Owner / Team Manager)
+            Route::prefix('team')->name('team.')->group(function () {
+                Route::get('/', [\App\Http\Controllers\Admin\TeamController::class, 'index'])->name('index');
+                Route::get('create', [\App\Http\Controllers\Admin\TeamController::class, 'create'])->name('create');
+                Route::post('/', [\App\Http\Controllers\Admin\TeamController::class, 'store'])->name('store');
+                Route::get('{member}/edit', [\App\Http\Controllers\Admin\TeamController::class, 'edit'])->name('edit');
+                Route::put('{member}', [\App\Http\Controllers\Admin\TeamController::class, 'update'])->name('update');
+                Route::post('{member}/toggle-status', [\App\Http\Controllers\Admin\TeamController::class, 'toggleStatus'])->name('toggle-status');
+            });
+
             // Connected Social Accounts (Meta / Facebook & Instagram)
             Route::prefix('accounts')->name('accounts.')->group(function () {
                 Route::get('/', [\App\Http\Controllers\Admin\AccountController::class, 'index'])->name('index');
@@ -77,6 +87,10 @@ Route::prefix('admin')->group(function () {
                 Route::post('sync', [\App\Http\Controllers\Admin\PostController::class, 'sync'])->name('sync');
 
                 // Content Calendar & Scheduled Publishing
+                Route::get('approvals', [\App\Http\Controllers\Admin\PostApprovalController::class, 'index'])->name('approvals.index');
+                Route::post('approvals/{scheduledPost}/approve', [\App\Http\Controllers\Admin\PostApprovalController::class, 'approve'])->name('approvals.approve');
+                Route::post('approvals/{scheduledPost}/reject', [\App\Http\Controllers\Admin\PostApprovalController::class, 'reject'])->name('approvals.reject');
+
                 Route::get('create', [\App\Http\Controllers\Admin\SchedulePostController::class, 'create'])->name('create');
                 Route::get('schedule', [\App\Http\Controllers\Admin\SchedulePostController::class, 'index'])->name('schedule');
                 Route::get('schedule/events', [\App\Http\Controllers\Admin\SchedulePostController::class, 'events'])->name('schedule.events');

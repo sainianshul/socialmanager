@@ -112,7 +112,7 @@ class FestivalStudioController extends Controller
             ->where('is_active', true)
             ->whereIn('account_type', [Account::TYPE_FACEBOOK, Account::TYPE_INSTAGRAM]);
         if ($user && !$user->isAdmin()) {
-            $accountsQuery->where('user_id', $user->id);
+            $accountsQuery->accessibleTo($user);
         }
         $accounts = $accountsQuery->orderBy('account_type')->orderBy('name')->get();
 
@@ -235,6 +235,14 @@ class FestivalStudioController extends Controller
         ]);
 
         $user = auth()->user();
+
+        if (!$user->isAdmin() && !$user->orgCanCreatePosts()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'You do not have permission to create or schedule posts.',
+            ], 403);
+        }
+
         $accounts = Account::whereIn('id', $validated['account_ids'])->get();
 
         if ($accounts->isEmpty()) {
@@ -245,8 +253,9 @@ class FestivalStudioController extends Controller
         }
 
         if (!$user->isAdmin()) {
+            $allowedIds = Account::accessibleTo($user)->pluck('id')->toArray();
             foreach ($accounts as $account) {
-                if ($account->user_id !== $user->id) {
+                if (!in_array($account->id, $allowedIds)) {
                     return response()->json([
                         'success' => false,
                         'message' => 'Unauthorized account selection.',
@@ -397,36 +406,56 @@ class FestivalStudioController extends Controller
         }
 
         $festivalId = $validated['festival_id'] ?? $template->festival_id;
+        $needsApproval = $user->requiresPostApproval();
+        $targetStatus = $needsApproval ? ScheduledPost::STATUS_PENDING_APPROVAL : ScheduledPost::STATUS_SCHEDULED;
 
         $createdPosts = [];
         foreach ($accounts as $account) {
             $platform = (int) $account->account_type;
 
             $scheduledPost = ScheduledPost::create([
-                'user_id'        => $user->id,
-                'account_id'     => $account->id,
-                'festival_id'    => $festivalId,
-                'template_id'    => $template->id,
-                'platform'       => $platform,
-                'post_type'      => ScheduledPost::TYPE_PHOTO,
-                'title'          => $template->title,
-                'content'        => $validated['content'] ?? '',
-                'media_urls'     => $mediaUrls,
-                'thumbnail_path' => $mediaUrls[0] ?? null,
-                'scheduled_at'   => $scheduledAt,
-                'status'         => ScheduledPost::STATUS_SCHEDULED,
-                'privacy_status' => 'public',
+                'user_id'         => $user->id,
+                'organization_id' => $account->organization_id ?? $user->effectiveOrganizationId(),
+                'account_id'      => $account->id,
+                'festival_id'     => $festivalId,
+                'template_id'     => $template->id,
+                'platform'        => $platform,
+                'post_type'       => ScheduledPost::TYPE_PHOTO,
+                'title'           => $template->title,
+                'content'         => $validated['content'] ?? '',
+                'media_urls'      => $mediaUrls,
+                'thumbnail_path'  => $mediaUrls[0] ?? null,
+                'scheduled_at'    => $scheduledAt,
+                'status'          => $targetStatus,
+                'intended_action' => 'schedule',
+                'submitted_by'    => $user->id,
+                'submitted_at'    => now(),
+                'reviewed_by'     => $needsApproval ? null : $user->id,
+                'reviewed_at'     => $needsApproval ? null : now(),
+                'privacy_status'  => 'public',
             ]);
+
+            $scheduledPost->recordLog(
+                $needsApproval ? \App\Models\ScheduledPostLog::ACTION_SUBMITTED : \App\Models\ScheduledPostLog::ACTION_APPROVED,
+                $user->id,
+                null,
+                ['source' => 'festival_studio', 'scheduled_at' => $scheduledAt->toIso8601String()]
+            );
 
             $createdPosts[] = $scheduledPost;
         }
 
+        $msg = $needsApproval
+            ? 'Poster submitted for approval! It will be scheduled once approved.'
+            : 'Poster scheduled successfully for ' . $scheduledAt->format('d M Y, h:i A') . ' across ' . count($createdPosts) . ' account(s).';
+
         return response()->json([
             'success' => true,
-            'message' => 'Poster scheduled successfully for ' . $scheduledAt->format('d M Y, h:i A') . ' across ' . count($createdPosts) . ' account(s).',
+            'message' => $msg,
+            'requires_approval' => $needsApproval,
             'template_id' => $template->id,
             'festival_id' => $festivalId,
-            'scheduled_formatted' => $scheduledAt->format('d M, h:i A'),
+            'scheduled_formatted' => $scheduledAt->format('d M Y, h:i A'),
             'posts_count' => count($createdPosts),
         ]);
     }

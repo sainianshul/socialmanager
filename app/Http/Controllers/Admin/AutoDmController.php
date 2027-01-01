@@ -26,14 +26,14 @@ class AutoDmController extends Controller
         // Only Facebook and Instagram accounts support comment-to-DM
         $accountsQuery = Account::whereIn('account_type', [Account::TYPE_FACEBOOK, Account::TYPE_INSTAGRAM])->orderBy('name');
         if (!$user->isAdmin()) {
-            $accountsQuery->where('user_id', $user->id);
+            $accountsQuery->accessibleTo($user);
         }
         $accounts = $accountsQuery->get();
 
         // Base query for rules
         $rulesQuery = AutoDmRule::with(['account', 'post'])->latest();
         if (!$user->isAdmin()) {
-            $rulesQuery->where('user_id', $user->id);
+            $rulesQuery->whereIn('account_id', $accounts->pluck('id')->toArray());
         }
 
         // Filter by Account if requested
@@ -79,7 +79,7 @@ class AutoDmController extends Controller
 
         $accountsQuery = Account::whereIn('account_type', [Account::TYPE_FACEBOOK, Account::TYPE_INSTAGRAM])->orderBy('name');
         if (!$user->isAdmin()) {
-            $accountsQuery->where('user_id', $user->id);
+            $accountsQuery->accessibleTo($user);
         }
         $accounts = $accountsQuery->get();
 
@@ -136,7 +136,8 @@ class AutoDmController extends Controller
         }
 
         $rule = AutoDmRule::create([
-            'user_id' => $user->id,
+            'user_id'         => $user->id,
+            'organization_id' => $account->organization_id ?? $user->effectiveOrganizationId(),
             'account_id' => $account->id,
             'post_id' => $postId,
             'name' => $validated['name'],
@@ -186,7 +187,7 @@ class AutoDmController extends Controller
         $user = auth()->user();
         $accountsQuery = Account::whereIn('account_type', [Account::TYPE_FACEBOOK, Account::TYPE_INSTAGRAM])->orderBy('name');
         if (!$user->isAdmin()) {
-            $accountsQuery->where('user_id', $user->id);
+            $accountsQuery->accessibleTo($user);
         }
         $accounts = $accountsQuery->get();
 

@@ -63,6 +63,7 @@ class PublishScheduledPostsCommand extends Command
             if ($result['success']) {
                 $successCount++;
                 $this->info("✓ Post #{$post->id} published successfully! {$idLabel}: {$idVal}");
+                $post->recordLog(\App\Models\ScheduledPostLog::ACTION_PUBLISHED, null, null, ['external_id' => $idVal]);
                 \App\Services\ActivityLogger::log(
                     \App\Models\SystemActivityLog::EVENT_POST_PUBLISH,
                     "Published scheduled post #{$post->id} ({$post->post_type}) to {$post->account->name}",
@@ -76,6 +77,7 @@ class PublishScheduledPostsCommand extends Command
             } else {
                 $failedCount++;
                 $this->error("✗ Post #{$post->id} failed: {$result['message']}");
+                $post->recordLog(\App\Models\ScheduledPostLog::ACTION_FAILED, null, $result['message'] ?? 'Publish failed');
                 \App\Services\ActivityLogger::log(
                     \App\Models\SystemActivityLog::EVENT_POST_PUBLISH,
                     "Failed publishing scheduled post #{$post->id} ({$post->post_type}) to {$post->account->name}",

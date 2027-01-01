@@ -12,12 +12,14 @@ class ScheduledPost extends Model
     use HasFactory, SoftDeletes;
 
     // Workflow Status Constants
-    public const STATUS_DRAFT      = 0;
-    public const STATUS_SCHEDULED  = 1;
-    public const STATUS_PUBLISHING = 2;
-    public const STATUS_PUBLISHED  = 3;
-    public const STATUS_FAILED     = 4;
-    public const STATUS_CANCELLED  = 5;
+    public const STATUS_DRAFT             = 0;
+    public const STATUS_SCHEDULED         = 1;
+    public const STATUS_PUBLISHING        = 2;
+    public const STATUS_PUBLISHED         = 3;
+    public const STATUS_FAILED            = 4;
+    public const STATUS_CANCELLED         = 5;
+    public const STATUS_PENDING_APPROVAL  = 6; // Submitted / Waiting for Approver
+    public const STATUS_CHANGES_REQUESTED = 7; // Rejected / Needs Changes from Creator
 
     // Target Platform Constants
     public const PLATFORM_FACEBOOK  = 1;
@@ -33,6 +35,7 @@ class ScheduledPost extends Model
 
     protected $fillable = [
         'user_id',
+        'organization_id',
         'account_id',
         'festival_id',
         'template_id',
@@ -49,17 +52,27 @@ class ScheduledPost extends Model
         'scheduled_at',
         'published_at',
         'status',
+        'intended_action',
+        'submitted_by',
+        'submitted_at',
+        'reviewed_by',
+        'reviewed_at',
+        'review_note',
+        'updated_by',
         'error_message',
         'meta_post_id',
     ];
 
     protected $casts = [
-        'platform'     => 'integer',
-        'media_urls'   => 'array',
-        'tags'         => 'array',
-        'scheduled_at' => 'datetime',
-        'published_at' => 'datetime',
-        'status'       => 'integer',
+        'organization_id' => 'integer',
+        'platform'        => 'integer',
+        'media_urls'      => 'array',
+        'tags'            => 'array',
+        'scheduled_at'    => 'datetime',
+        'published_at'    => 'datetime',
+        'submitted_at'    => 'datetime',
+        'reviewed_at'     => 'datetime',
+        'status'          => 'integer',
     ];
 
     /**
@@ -68,6 +81,44 @@ class ScheduledPost extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function organization(): BelongsTo
+    {
+        return $this->belongsTo(Organization::class);
+    }
+
+    public function submitter(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'submitted_by');
+    }
+
+    public function reviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    public function updater(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'updated_by');
+    }
+
+    public function logs(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(ScheduledPostLog::class)->orderBy('created_at', 'desc');
+    }
+
+    public function recordLog(string $action, ?int $actorId = null, ?string $note = null, array $meta = []): ScheduledPostLog
+    {
+        return ScheduledPostLog::create([
+            'organization_id' => $this->organization_id,
+            'scheduled_post_id' => $this->id,
+            'actor_id' => $actorId,
+            'action' => $action,
+            'note' => $note,
+            'meta' => $meta ?: null,
+            'created_at' => now(),
+        ]);
     }
 
     /**
@@ -84,12 +135,14 @@ class ScheduledPost extends Model
     public static function getStatusList(): array
     {
         return [
-            self::STATUS_DRAFT      => 'Draft',
-            self::STATUS_SCHEDULED  => 'Scheduled',
-            self::STATUS_PUBLISHING => 'Publishing...',
-            self::STATUS_PUBLISHED  => 'Published',
-            self::STATUS_FAILED     => 'Failed',
-            self::STATUS_CANCELLED  => 'Cancelled',
+            self::STATUS_DRAFT             => 'Draft',
+            self::STATUS_SCHEDULED         => 'Scheduled',
+            self::STATUS_PUBLISHING        => 'Publishing...',
+            self::STATUS_PUBLISHED         => 'Published',
+            self::STATUS_FAILED            => 'Failed',
+            self::STATUS_CANCELLED         => 'Cancelled',
+            self::STATUS_PENDING_APPROVAL  => 'Pending Approval',
+            self::STATUS_CHANGES_REQUESTED => 'Changes Requested',
         ];
     }
 
@@ -173,13 +226,15 @@ class ScheduledPost extends Model
     public function getStatusBadgeAttribute(): string
     {
         return match ($this->status) {
-            self::STATUS_DRAFT      => '<span class="badge badge-outline text-secondary"><i class="ti ti-file-pencil me-1"></i>Draft</span>',
-            self::STATUS_SCHEDULED  => '<span class="badge badge-outline text-azure"><i class="ti ti-clock me-1"></i>Scheduled</span>',
-            self::STATUS_PUBLISHING => '<span class="badge badge-outline text-warning"><i class="ti ti-loader animate-spin me-1"></i>Publishing</span>',
-            self::STATUS_PUBLISHED  => '<span class="badge badge-outline text-success"><i class="ti ti-check me-1"></i>Published</span>',
-            self::STATUS_FAILED     => '<span class="badge badge-outline text-danger"><i class="ti ti-alert-triangle me-1"></i>Failed</span>',
-            self::STATUS_CANCELLED  => '<span class="badge badge-outline text-secondary"><i class="ti ti-x me-1"></i>Cancelled</span>',
-            default                 => '<span class="badge badge-outline text-secondary">—</span>',
+            self::STATUS_DRAFT             => '<span class="badge badge-outline text-secondary"><i class="ti ti-file-pencil me-1"></i>Draft</span>',
+            self::STATUS_SCHEDULED         => '<span class="badge badge-outline text-azure"><i class="ti ti-clock me-1"></i>Scheduled</span>',
+            self::STATUS_PUBLISHING        => '<span class="badge badge-outline text-warning"><i class="ti ti-loader animate-spin me-1"></i>Publishing</span>',
+            self::STATUS_PUBLISHED         => '<span class="badge badge-outline text-success"><i class="ti ti-check me-1"></i>Published</span>',
+            self::STATUS_FAILED            => '<span class="badge badge-outline text-danger"><i class="ti ti-alert-triangle me-1"></i>Failed</span>',
+            self::STATUS_CANCELLED         => '<span class="badge badge-outline text-secondary"><i class="ti ti-x me-1"></i>Cancelled</span>',
+            self::STATUS_PENDING_APPROVAL  => '<span class="badge badge-outline text-warning"><i class="ti ti-hourglass me-1"></i>Pending Approval</span>',
+            self::STATUS_CHANGES_REQUESTED => '<span class="badge badge-outline text-danger"><i class="ti ti-message-exclamation me-1"></i>Changes Requested</span>',
+            default                        => '<span class="badge badge-outline text-secondary">—</span>',
         };
     }
 

@@ -15,6 +15,7 @@ class AutoDmRule extends Model
 
     protected $fillable = [
         'user_id',
+        'organization_id',
         'account_id',
         'post_id',
         'name',

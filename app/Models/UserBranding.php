@@ -15,6 +15,7 @@ class UserBranding extends Model
 
     protected $fillable = [
         'user_id',
+        'organization_id',
         'client_type',
         'party_id',
         'display_name',

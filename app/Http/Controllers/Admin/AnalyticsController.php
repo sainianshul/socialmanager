@@ -23,7 +23,7 @@ class AnalyticsController extends Controller
         // ── 1. Scoped Accounts & Platform Filter ──────────────────────
         $accountsQuery = Account::query();
         if (!$user->isAdmin()) {
-            $accountsQuery->where('user_id', $user->id);
+            $accountsQuery->accessibleTo($user);
         }
 
         $allUserAccounts = (clone $accountsQuery)->get();

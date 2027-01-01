@@ -27,6 +27,7 @@ class Account extends Model
 
     protected $fillable = [
         'user_id',
+        'organization_id',
         'account_type',
         'meta_account_id',
         'instagram_business_account_id',
@@ -58,6 +59,7 @@ class Account extends Model
     ];
 
     protected $casts = [
+        'organization_id' => 'integer',
         'account_type' => 'integer',
         'followers_count' => 'integer',
         'following_count' => 'integer',
@@ -560,6 +562,36 @@ class Account extends Model
         }
 
         return "Auto ({$timeStr})";
+    }
+
+    public function organization(): BelongsTo
+    {
+        return $this->belongsTo(Organization::class);
+    }
+
+    public function scopeAccessibleTo($query, User $user)
+    {
+        if ($user->isAdmin()) {
+            return $query;
+        }
+
+        $orgId = $user->effectiveOrganizationId();
+        if ($orgId) {
+            $query->where(function ($q) use ($orgId, $user) {
+                $q->where('organization_id', $orgId);
+                if ($user->isOrgOwner()) {
+                    $q->orWhere('user_id', $user->id);
+                }
+            });
+        } else {
+            $query->where('user_id', $user->id);
+        }
+
+        if ($user->isOrgMember() && is_array($user->org_allowed_account_ids)) {
+            $query->whereIn('id', $user->org_allowed_account_ids ?: [0]);
+        }
+
+        return $query;
     }
 }
 

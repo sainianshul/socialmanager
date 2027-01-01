@@ -26,9 +26,13 @@ class SchedulePostController extends Controller
                 ->with('error', 'Post scheduling is not enabled on your plan. Please contact admin to upgrade.');
         }
 
+        if ($user && !$user->isAdmin() && !$user->orgCanCreatePosts()) {
+            abort(403, 'You do not have permission to create posts.');
+        }
+
         $accountsQuery = Account::query();
         if (!$user->isAdmin()) {
-            $accountsQuery->where('user_id', $user->id);
+            $accountsQuery->accessibleTo($user);
         }
         $accounts = $accountsQuery->orderBy('name')->get();
         $accountIds = $accounts->pluck('id')->toArray();
@@ -64,7 +68,7 @@ class SchedulePostController extends Controller
 
         $accountsQuery = Account::query();
         if (!$user->isAdmin()) {
-            $accountsQuery->where('user_id', $user->id);
+            $accountsQuery->accessibleTo($user);
         }
         $accounts = $accountsQuery->orderBy('name')->get();
         $accountIds = $accounts->pluck('id')->toArray();
@@ -102,7 +106,12 @@ class SchedulePostController extends Controller
         }
 
         $upcomingPosts = (clone $upcomingQuery)
-            ->whereIn('status', [ScheduledPost::STATUS_SCHEDULED, ScheduledPost::STATUS_DRAFT])
+            ->whereIn('status', [
+                ScheduledPost::STATUS_SCHEDULED,
+                ScheduledPost::STATUS_DRAFT,
+                ScheduledPost::STATUS_PENDING_APPROVAL,
+                ScheduledPost::STATUS_CHANGES_REQUESTED,
+            ])
             ->orderBy('scheduled_at', 'asc')
             ->paginate(15);
 
@@ -156,7 +165,7 @@ class SchedulePostController extends Controller
         $user = auth()->user();
         $accountsQuery = Account::query();
         if (!$user->isAdmin()) {
-            $accountsQuery->where('user_id', $user->id);
+            $accountsQuery->accessibleTo($user);
         }
         $accountIds = $accountsQuery->pluck('id')->toArray();
 
@@ -292,6 +301,10 @@ class SchedulePostController extends Controller
         }
 
         $user = auth()->user();
+        if (!$user->isAdmin() && !$user->orgCanCreatePosts()) {
+            abort(403, 'You do not have permission to create or schedule posts.');
+        }
+
         $accounts = Account::whereIn('id', $accountIds)->get();
 
         if ($accounts->isEmpty()) {
@@ -299,8 +312,9 @@ class SchedulePostController extends Controller
         }
 
         if (!$user->isAdmin()) {
+            $allowedIds = Account::accessibleTo($user)->pluck('id')->toArray();
             foreach ($accounts as $account) {
-                if ($account->user_id !== $user->id) {
+                if (!in_array($account->id, $allowedIds)) {
                     abort(403, 'Unauthorized channel selection.');
                 }
             }
@@ -521,8 +535,15 @@ class SchedulePostController extends Controller
                         ->withInput();
                 }
             }
-        } elseif ($publishMode === 'draft') {
+        }
+
+        $needsApproval = $user->requiresPostApproval();
+        $intendedAction = ($publishMode === 'now') ? 'publish_now' : 'schedule';
+
+        if ($publishMode === 'draft') {
             $status = ScheduledPost::STATUS_DRAFT;
+        } elseif ($needsApproval) {
+            $status = ScheduledPost::STATUS_PENDING_APPROVAL;
         }
 
         $createdPosts = [];
@@ -538,21 +559,34 @@ class SchedulePostController extends Controller
             }
 
             $scheduledPost = ScheduledPost::create([
-                'user_id'        => $user->id,
-                'account_id'     => $account->id,
-                'platform'       => $accountPlatform,
-                'post_type'      => $accountPostType,
-                'title'          => $title,
-                'description'    => $description,
-                'content'        => $content,
-                'first_comment'  => $firstComment,
-                'media_urls'     => $mediaUrls,
-                'thumbnail_path' => $thumbnailPath,
-                'tags'           => $tags,
-                'privacy_status' => $privacyStatus,
-                'scheduled_at'   => $scheduledAt,
-                'status'         => $status,
+                'user_id'         => $user->id,
+                'organization_id' => $account->organization_id ?? $user->effectiveOrganizationId(),
+                'account_id'      => $account->id,
+                'platform'        => $accountPlatform,
+                'post_type'       => $accountPostType,
+                'title'           => $title,
+                'description'     => $description,
+                'content'         => $content,
+                'first_comment'   => $firstComment,
+                'media_urls'      => $mediaUrls,
+                'thumbnail_path'  => $thumbnailPath,
+                'tags'            => $tags,
+                'privacy_status'  => $privacyStatus,
+                'scheduled_at'    => $scheduledAt,
+                'status'          => $status,
+                'intended_action' => $intendedAction,
+                'submitted_by'    => $status === ScheduledPost::STATUS_DRAFT ? null : $user->id,
+                'submitted_at'    => $status === ScheduledPost::STATUS_DRAFT ? null : now(),
+                'reviewed_by'     => ($status === ScheduledPost::STATUS_SCHEDULED && !$needsApproval) ? $user->id : null,
+                'reviewed_at'     => ($status === ScheduledPost::STATUS_SCHEDULED && !$needsApproval) ? now() : null,
             ]);
+
+            $logAction = match ($status) {
+                ScheduledPost::STATUS_DRAFT => \App\Models\ScheduledPostLog::ACTION_DRAFT_CREATED,
+                ScheduledPost::STATUS_PENDING_APPROVAL => \App\Models\ScheduledPostLog::ACTION_SUBMITTED,
+                default => \App\Models\ScheduledPostLog::ACTION_APPROVED,
+            };
+            $scheduledPost->recordLog($logAction, $user->id, null, ['intended_action' => $intendedAction]);
 
             $createdPosts[] = $scheduledPost;
         }
@@ -561,7 +595,12 @@ class SchedulePostController extends Controller
             \App\Models\Poster::where('id', $request->input('readymade_poster_id'))->increment('usage_count');
         }
 
-        // If Publish Now chosen, dispatch immediately to each account
+        if ($needsApproval && $publishMode !== 'draft') {
+            return redirect()->route('admin.posts.schedule')
+                ->with('success', 'Post submitted for approval! It will be published/scheduled once approved.');
+        }
+
+        // If Publish Now chosen (only when direct publish is allowed), dispatch immediately to each account
         if ($publishMode === 'now') {
             $successfulAccounts = [];
             $failedAccounts = [];
@@ -917,6 +956,10 @@ class SchedulePostController extends Controller
                 ->withInput();
         }
 
+        $user = auth()->user();
+        $needsApproval = $user->requiresPostApproval();
+        $intendedAction = ($publishMode === 'now') ? 'publish_now' : 'schedule';
+
         // Determine schedule time & status
         if ($publishMode === 'schedule') {
             if (empty($validated['scheduled_at'])) {
@@ -942,21 +985,41 @@ class SchedulePostController extends Controller
             }
 
             $scheduledPost->scheduled_at = $targetScheduledAt;
-            $scheduledPost->status = ScheduledPost::STATUS_SCHEDULED;
+            $scheduledPost->status = $needsApproval ? ScheduledPost::STATUS_PENDING_APPROVAL : ScheduledPost::STATUS_SCHEDULED;
         } elseif ($publishMode === 'draft') {
             $scheduledPost->status = ScheduledPost::STATUS_DRAFT;
             if (!empty($validated['scheduled_at'])) {
                 $scheduledPost->scheduled_at = Carbon::parse($validated['scheduled_at']);
             }
+        } elseif ($publishMode === 'now') {
+            $scheduledPost->scheduled_at = now();
+            if ($needsApproval) {
+                $scheduledPost->status = ScheduledPost::STATUS_PENDING_APPROVAL;
+            }
+        }
+
+        $scheduledPost->intended_action = $intendedAction;
+        $scheduledPost->updated_by = $user->id;
+        if ($publishMode !== 'draft' && $needsApproval) {
+            $scheduledPost->submitted_by = $user->id;
+            $scheduledPost->submitted_at = now();
+            $scheduledPost->reviewed_by = null;
+            $scheduledPost->reviewed_at = null;
+            $scheduledPost->review_note = null;
         }
 
         $scheduledPost->save();
+        $scheduledPost->recordLog(\App\Models\ScheduledPostLog::ACTION_EDITED, $user->id);
 
-        // If Publish Now chosen, dispatch immediately
+        if ($needsApproval && $publishMode !== 'draft') {
+            $scheduledPost->recordLog(\App\Models\ScheduledPostLog::ACTION_SUBMITTED, $user->id, null, ['intended_action' => $intendedAction]);
+
+            return redirect()->route('admin.posts.schedule')
+                ->with('success', 'Post updated and submitted for approval!');
+        }
+
+        // If Publish Now chosen (only when direct publish is allowed), dispatch immediately
         if ($publishMode === 'now') {
-            $scheduledPost->scheduled_at = now();
-            $scheduledPost->save();
-
             if ($platform === Account::TYPE_YOUTUBE) {
                 $result = $youtubePublishingService->publish($scheduledPost);
             } else {
@@ -964,9 +1027,11 @@ class SchedulePostController extends Controller
             }
 
             if ($result['success']) {
+                $scheduledPost->recordLog(\App\Models\ScheduledPostLog::ACTION_PUBLISHED, $user->id);
                 return redirect()->route('admin.posts.schedule')
                     ->with('success', 'Post updated and published live successfully!');
             } else {
+                $scheduledPost->recordLog(\App\Models\ScheduledPostLog::ACTION_FAILED, $user->id, $result['message'] ?? 'Publish failed');
                 return redirect()->route('admin.posts.schedule')
                     ->with('warning', 'Post updated, but publishing service returned an error: ' . $result['message']);
             }
@@ -988,6 +1053,23 @@ class SchedulePostController extends Controller
         YouTubePublishingService $youtubePublishingService
     ) {
         $this->authorizePost($scheduledPost);
+
+        $user = auth()->user();
+        if ($user->requiresPostApproval()) {
+            $scheduledPost->update([
+                'status' => ScheduledPost::STATUS_PENDING_APPROVAL,
+                'intended_action' => 'publish_now',
+                'scheduled_at' => now(),
+                'submitted_by' => $user->id,
+                'submitted_at' => now(),
+                'reviewed_by' => null,
+                'reviewed_at' => null,
+                'review_note' => null,
+            ]);
+            $scheduledPost->recordLog(\App\Models\ScheduledPostLog::ACTION_SUBMITTED, $user->id, null, ['intended_action' => 'publish_now']);
+
+            return redirect()->back()->with('success', 'Post submitted for immediate approval!');
+        }
 
         if ($scheduledPost->isYouTube() || $scheduledPost->account->isYouTube()) {
             $result = $youtubePublishingService->publish($scheduledPost);
@@ -1056,7 +1138,13 @@ class SchedulePostController extends Controller
             return;
         }
 
-        if ($post->user_id !== $user->id && $post->account->user_id !== $user->id) {
+        if ($post->organization_id && $post->organization_id === $user->effectiveOrganizationId()) {
+            if (Account::accessibleTo($user)->where('id', $post->account_id)->exists()) {
+                return;
+            }
+        }
+
+        if ($post->user_id !== $user->id && ($post->account?->user_id !== $user->id)) {
             abort(403, 'Unauthorized access to this scheduled post.');
         }
     }

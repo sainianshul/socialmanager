@@ -22,7 +22,7 @@ class CommentController extends Controller
 
         $accountsQuery = Account::query()->instagram();
         if (!$user->isAdmin()) {
-            $accountsQuery->where('user_id', $user->id);
+            $accountsQuery->accessibleTo($user);
         }
         $accounts = $accountsQuery->orderBy('name')->get();
         $accountIds = $accounts->pluck('id')->toArray();
@@ -74,7 +74,7 @@ class CommentController extends Controller
 
         $accountsQuery = Account::query()->facebook();
         if (!$user->isAdmin()) {
-            $accountsQuery->where('user_id', $user->id);
+            $accountsQuery->accessibleTo($user);
         }
         $accounts = $accountsQuery->orderBy('name')->get();
         $accountIds = $accounts->pluck('id')->toArray();
@@ -126,7 +126,7 @@ class CommentController extends Controller
 
         $accountsQuery = Account::query()->youtube();
         if (!$user->isAdmin()) {
-            $accountsQuery->where('user_id', $user->id);
+            $accountsQuery->accessibleTo($user);
         }
         $accounts = $accountsQuery->orderBy('name')->get();
         $accountIds = $accounts->pluck('id')->toArray();
@@ -178,7 +178,7 @@ class CommentController extends Controller
 
         $accountsQuery = Account::query();
         if (!$user->isAdmin()) {
-            $accountsQuery->where('user_id', $user->id);
+            $accountsQuery->accessibleTo($user);
         }
         $accounts = $accountsQuery->orderBy('name')->get();
         $accountIds = $accounts->pluck('id')->toArray();
@@ -274,7 +274,7 @@ class CommentController extends Controller
 
         $accountsQuery = Account::where('is_active', true);
         if (!$user->isAdmin()) {
-            $accountsQuery->where('user_id', $user->id);
+            $accountsQuery->accessibleTo($user);
         }
 
         if (!empty($selectedAccountId)) {

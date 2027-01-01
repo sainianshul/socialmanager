@@ -108,6 +108,7 @@ class BrandingController extends Controller
         if (!$branding) {
             $branding = new UserBranding();
             $branding->user_id = $user->id;
+            $branding->organization_id = $user->effectiveOrganizationId();
             $branding->is_default = true;
         }
 

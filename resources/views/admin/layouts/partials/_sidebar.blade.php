@@ -206,10 +206,14 @@
                     @endif
                 @endif
 
-                {{-- CLIENT SOCIAL ACCOUNTS, CONTENT & ENGAGEMENT (Only for Regular Users) --}}
-                @if(auth()->check() && auth()->user()->isUser())
-                    {{-- ACCOUNTS HUB --}}
+                {{-- CLIENT SOCIAL ACCOUNTS, CONTENT & ENGAGEMENT (Org Owners & Team Members) --}}
+                @if(auth()->check() && auth()->user()->isClientSide())
+                    @php $clientUser = auth()->user(); @endphp
+
+                    @if($clientUser->orgCanManageAccounts() || $clientUser->orgCanManageTeam())
+                    {{-- ACCOUNTS & TEAM HUB --}}
                     <li class="nav-section-title">Accounts</li>
+                    @if($clientUser->orgCanManageAccounts())
                     <li class="nav-item">
                         <a class="nav-link {{ request()->routeIs('admin.accounts.*') ? 'active' : '' }}" href="{{ route('admin.accounts.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Connected Accounts">
                             <span class="nav-link-icon d-md-none d-lg-inline-block">
@@ -218,9 +222,22 @@
                             <span class="nav-link-title">Connected Accounts</span>
                         </a>
                     </li>
+                    @endif
+                    @if($clientUser->orgCanManageTeam())
+                    <li class="nav-item">
+                        <a class="nav-link {{ request()->routeIs('admin.team.*') ? 'active' : '' }}" href="{{ route('admin.team.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Team Members">
+                            <span class="nav-link-icon d-md-none d-lg-inline-block text-teal">
+                                <i class="ti ti-users fs-2"></i>
+                            </span>
+                            <span class="nav-link-title">Team Members</span>
+                        </a>
+                    </li>
+                    @endif
+                    @endif
 
                     {{-- CONTENT --}}
                     <li class="nav-section-title">Content</li>
+                    @if($clientUser->orgCanCreatePosts())
                     <li class="nav-item">
                         <a class="nav-link {{ request()->routeIs('admin.posts.create') ? 'active' : '' }}" href="{{ route('admin.posts.create') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="New Post">
                             <span class="nav-link-icon d-md-none d-lg-inline-block">
@@ -229,7 +246,8 @@
                             <span class="nav-link-title">New Post</span>
                         </a>
                     </li>
-                    @if(auth()->user()->canUseFestivalStudio())
+                    @endif
+                    @if($clientUser->canUseFestivalStudio() && $clientUser->orgCanCreatePosts())
                     <li class="nav-item">
                         <a class="nav-link {{ request()->routeIs('admin.festival-studio.*') ? 'active' : '' }}" href="{{ route('admin.festival-studio.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Festival Studio">
                             <span class="nav-link-icon d-md-none d-lg-inline-block text-warning">
@@ -264,7 +282,7 @@
                             <span class="nav-link-title">YouTube Videos</span>
                         </a>
                     </li>
-                    @if(auth()->user()->canSchedulePosts())
+                    @if($clientUser->canSchedulePosts() && ($clientUser->orgCanCreatePosts() || $clientUser->orgCanApprovePosts()))
                     <li class="nav-item">
                         <a class="nav-link {{ request()->routeIs('admin.posts.schedule*') ? 'active' : '' }}" href="{{ route('admin.posts.schedule') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Schedule & Publish">
                             <span class="nav-link-icon d-md-none d-lg-inline-block text-azure">
@@ -274,8 +292,22 @@
                         </a>
                     </li>
                     @endif
+                    @if($clientUser->orgCanApprovePosts())
+                    <li class="nav-item">
+                        <a class="nav-link {{ request()->routeIs('admin.posts.approvals*') ? 'active' : '' }}" href="{{ route('admin.posts.approvals.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Post Approval">
+                            <span class="nav-link-icon d-md-none d-lg-inline-block text-warning">
+                                <i class="ti ti-checks fs-2"></i>
+                            </span>
+                            <span class="nav-link-title">Post Approval</span>
+                            @if(($pendingApprovalCount ?? 0) > 0)
+                                <span class="badge bg-warning text-dark ms-auto">{{ $pendingApprovalCount }}</span>
+                            @endif
+                        </a>
+                    </li>
+                    @endif
 
 
+                    @if($clientUser->orgCanManageEngagement())
                     {{-- ENGAGEMENT & AI MODERATION --}}
                     <li class="nav-section-title">Engagement</li>
                     <li class="nav-item">
@@ -302,7 +334,7 @@
                             <span class="nav-link-title">YouTube Comments</span>
                         </a>
                     </li>
-                    @if(auth()->user()->canUseAutoDm())
+                    @if($clientUser->canUseAutoDm())
                     <li class="nav-item">
                         <a class="nav-link {{ request()->routeIs('admin.auto-dm.*') ? 'active' : '' }}" href="{{ route('admin.auto-dm.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Auto DM">
                             <span class="nav-link-icon d-md-none d-lg-inline-block">
@@ -311,6 +343,7 @@
                             <span class="nav-link-title">Auto DM</span>
                         </a>
                     </li>
+                    @endif
                     @endif
 
                     {{-- HELP & SUPPORT --}}

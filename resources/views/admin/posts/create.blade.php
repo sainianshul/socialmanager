@@ -499,8 +499,13 @@
 
             <div class="card-footer d-flex justify-content-between align-items-center py-3 px-4" id="composer-card-footer">
                 <a href="{{ route('admin.posts.schedule') }}" class="btn btn-outline-secondary">Cancel</a>
+                @php $composerNeedsApproval = auth()->check() && auth()->user()->requiresPostApproval(); @endphp
                 <button type="submit" class="btn btn-primary px-4" id="btn-submit-post">
-                    <i class="ti ti-calendar-check me-1.5"></i>Schedule Post
+                    @if($composerNeedsApproval)
+                        <i class="ti ti-send me-1.5"></i>Submit for Scheduled Approval
+                    @else
+                        <i class="ti ti-calendar-check me-1.5"></i>Schedule Post
+                    @endif
                 </button>
             </div>
         </form>

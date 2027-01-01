@@ -15,7 +15,8 @@ class User extends Authenticatable
 
     const ROLE_ADMIN = 1;
     const ROLE_MANAGER = 2;
-    const ROLE_USER = 3; // Both Buyer and Seller
+    const ROLE_USER = 3; // Organization Owner / Client
+    const ROLE_ORG_USER = 4; // Normal team user created inside an Organization
 
     const STATUS_ACTIVE = 1;
     const STATUS_BLOCKED = 2;
@@ -37,6 +38,8 @@ class User extends Authenticatable
         'email',
         'password',
         'role',
+        'organization_id',
+        'created_by_user_id',
         'client_type',
         'profile_photo',
         'status',
@@ -65,6 +68,13 @@ class User extends Authenticatable
         'can_manage_content',
         'can_manage_tickets',
         'can_access_system',
+        'org_can_manage_team',
+        'org_can_manage_accounts',
+        'org_can_create_posts',
+        'org_can_approve_posts',
+        'org_can_publish_directly',
+        'org_can_manage_engagement',
+        'org_allowed_account_ids',
     ];
 
     protected $hidden = [
@@ -97,6 +107,15 @@ class User extends Authenticatable
             'can_manage_content' => 'boolean',
             'can_manage_tickets' => 'boolean',
             'can_access_system' => 'boolean',
+            'organization_id' => 'integer',
+            'created_by_user_id' => 'integer',
+            'org_can_manage_team' => 'boolean',
+            'org_can_manage_accounts' => 'boolean',
+            'org_can_create_posts' => 'boolean',
+            'org_can_approve_posts' => 'boolean',
+            'org_can_publish_directly' => 'boolean',
+            'org_can_manage_engagement' => 'boolean',
+            'org_allowed_account_ids' => 'array',
             'latitude' => 'decimal:7',
             'longitude' => 'decimal:7',
         ];
@@ -108,6 +127,7 @@ class User extends Authenticatable
             self::ROLE_ADMIN => 'Admin',
             self::ROLE_MANAGER => 'Manager',
             self::ROLE_USER => 'User',
+            self::ROLE_ORG_USER => 'Team Member',
         ];
     }
 
@@ -151,6 +171,7 @@ class User extends Authenticatable
         return match ($this->role) {
             self::ROLE_ADMIN => 'purple',
             self::ROLE_MANAGER => 'azure',
+            self::ROLE_ORG_USER => 'teal',
             default => 'blue',
         };
     }
@@ -225,12 +246,82 @@ class User extends Authenticatable
 
     public function isCorporateClient(): bool
     {
-        return $this->client_type === self::CLIENT_TYPE_CORPORATES;
+        $owner = $this->isOrgMember() ? $this->billingOwner() : $this;
+
+        return $owner->client_type === self::CLIENT_TYPE_CORPORATES;
     }
 
     public function showsPoliticalHeaders(): bool
     {
         return !$this->isCorporateClient();
+    }
+
+    public function isOrgOwner(): bool
+    {
+        return $this->role === self::ROLE_USER;
+    }
+
+    public function isOrgMember(): bool
+    {
+        return $this->role === self::ROLE_ORG_USER;
+    }
+
+    public function isClientSide(): bool
+    {
+        return in_array($this->role, [self::ROLE_USER, self::ROLE_ORG_USER], true);
+    }
+
+    public function effectiveOrganizationId(): ?int
+    {
+        return $this->organization_id ? (int) $this->organization_id : null;
+    }
+
+    public function billingOwner(): self
+    {
+        if ($this->isOrgMember() && $this->organization?->owner) {
+            return $this->organization->owner;
+        }
+
+        return $this;
+    }
+
+    // ─── Organization Permission Helpers ──────────────────
+
+    public function orgCanManageTeam(): bool
+    {
+        return $this->isOrgOwner() || ($this->isOrgMember() && (bool) $this->org_can_manage_team);
+    }
+
+    public function orgCanManageAccounts(): bool
+    {
+        return $this->isOrgOwner() || ($this->isOrgMember() && (bool) $this->org_can_manage_accounts);
+    }
+
+    public function orgCanCreatePosts(): bool
+    {
+        return $this->isOrgOwner() || ($this->isOrgMember() && (bool) $this->org_can_create_posts);
+    }
+
+    public function orgCanApprovePosts(): bool
+    {
+        return $this->isOrgOwner() || ($this->isOrgMember() && (bool) $this->org_can_approve_posts);
+    }
+
+    public function orgCanPublishDirectly(): bool
+    {
+        return $this->isOrgOwner() || ($this->isOrgMember() && (bool) $this->org_can_publish_directly);
+    }
+
+    public function orgCanManageEngagement(): bool
+    {
+        return $this->isOrgOwner() || ($this->isOrgMember() && (bool) $this->org_can_manage_engagement);
+    }
+
+    public function requiresPostApproval(): bool
+    {
+        return !$this->isAdmin()
+            && !$this->orgCanPublishDirectly()
+            && (bool) ($this->organization?->require_post_approval ?? true);
     }
 
     public function isActive(): bool
@@ -260,7 +351,33 @@ class User extends Authenticatable
         return $query->where('role', self::ROLE_USER);
     }
 
+    protected static function booted(): void
+    {
+        static::created(function (self $user) {
+            if ($user->role === self::ROLE_USER && empty($user->organization_id) && \Illuminate\Support\Facades\Schema::hasTable('organizations')) {
+                $org = Organization::create([
+                    'owner_id' => $user->id,
+                    'name' => $user->name ?: ('Organization #' . $user->id),
+                    'client_type' => $user->client_type ?? self::CLIENT_TYPE_BUSINESS,
+                    'require_post_approval' => true,
+                    'status' => Organization::STATUS_ACTIVE,
+                ]);
+                $user->forceFill(['organization_id' => $org->id])->saveQuietly();
+            }
+        });
+    }
+
     // ─── Relationships ────────────────────────
+
+    public function organization(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Organization::class);
+    }
+
+    public function createdByUser(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(self::class, 'created_by_user_id');
+    }
 
     public function accounts(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
@@ -305,7 +422,7 @@ class User extends Authenticatable
             return true;
         }
 
-        return (bool) ($this->can_schedule_posts ?? true);
+        return (bool) ($this->billingOwner()->can_schedule_posts ?? true);
     }
 
     public function canUseFestivalStudio(): bool
@@ -314,7 +431,7 @@ class User extends Authenticatable
             return true;
         }
 
-        return (bool) ($this->can_use_festival_studio ?? true);
+        return (bool) ($this->billingOwner()->can_use_festival_studio ?? true);
     }
 
     public function canUseAutoDm(): bool
@@ -323,7 +440,7 @@ class User extends Authenticatable
             return true;
         }
 
-        return (bool) ($this->can_use_auto_dm ?? true);
+        return (bool) ($this->billingOwner()->can_use_auto_dm ?? true);
     }
 
     public function canUseAi(): bool
@@ -332,7 +449,7 @@ class User extends Authenticatable
             return true;
         }
 
-        return (bool) ($this->can_use_ai ?? true);
+        return (bool) ($this->billingOwner()->can_use_ai ?? true);
     }
 
     // ─── Manager Administrative Permission Helpers ──────────
@@ -376,21 +493,23 @@ class User extends Authenticatable
             return true;
         }
 
+        $owner = $this->billingOwner();
+
         // Unlimited quota if null
-        if ($this->ai_token_quota === null) {
+        if ($owner->ai_token_quota === null) {
             return false;
         }
 
         // Lazy Monthly Reset: If billing reset date has passed, reset usage to 0 and push next reset
-        if ($this->ai_quota_resets_at && now()->greaterThanOrEqualTo($this->ai_quota_resets_at)) {
-            $this->update([
+        if ($owner->ai_quota_resets_at && now()->greaterThanOrEqualTo($owner->ai_quota_resets_at)) {
+            $owner->update([
                 'ai_tokens_used' => 0,
                 'ai_quota_resets_at' => now()->addMonth()->startOfMonth(),
             ]);
             return false;
         }
 
-        return (int) $this->ai_tokens_used >= (int) $this->ai_token_quota;
+        return (int) $owner->ai_tokens_used >= (int) $owner->ai_token_quota;
     }
 
     /**
@@ -402,18 +521,20 @@ class User extends Authenticatable
             return;
         }
 
+        $owner = $this->billingOwner();
+
         // Check if cycle reset is due before incrementing
-        if ($this->ai_quota_resets_at && now()->greaterThanOrEqualTo($this->ai_quota_resets_at)) {
-            $this->update([
+        if ($owner->ai_quota_resets_at && now()->greaterThanOrEqualTo($owner->ai_quota_resets_at)) {
+            $owner->update([
                 'ai_tokens_used' => 0,
                 'ai_quota_resets_at' => now()->addMonth()->startOfMonth(),
             ]);
         }
 
-        $this->increment('ai_tokens_used', $tokens);
+        $owner->increment('ai_tokens_used', $tokens);
 
-        if ($this->ai_quota_resets_at === null) {
-            $this->update([
+        if ($owner->ai_quota_resets_at === null) {
+            $owner->update([
                 'ai_quota_resets_at' => now()->addMonth()->startOfMonth(),
             ]);
         }

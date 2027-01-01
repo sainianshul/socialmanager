@@ -16,6 +16,7 @@ class LeaderStrip extends Model
 
     protected $fillable = [
         'user_id',
+        'organization_id',
         'party_id',
         'name',
         'is_default',

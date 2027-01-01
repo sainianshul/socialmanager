@@ -21,7 +21,7 @@ class PostController extends Controller
         // 1. Get accounts accessible to current user
         $accountsQuery = Account::query();
         if (!$user->isAdmin()) {
-            $accountsQuery->where('user_id', $user->id);
+            $accountsQuery->accessibleTo($user);
         }
         $accounts = $accountsQuery->orderBy('name')->get();
         $accountIds = $accounts->pluck('id')->toArray();
@@ -108,7 +108,7 @@ class PostController extends Controller
         // 1. Get Instagram accounts accessible to current user
         $accountsQuery = Account::query()->instagram();
         if (!$user->isAdmin()) {
-            $accountsQuery->where('user_id', $user->id);
+            $accountsQuery->accessibleTo($user);
         }
         $accounts = $accountsQuery->orderBy('name')->get();
         $accountIds = $accounts->pluck('id')->toArray();
@@ -194,7 +194,7 @@ class PostController extends Controller
         // 1. Get Facebook accounts accessible to current user
         $accountsQuery = Account::query()->facebook();
         if (!$user->isAdmin()) {
-            $accountsQuery->where('user_id', $user->id);
+            $accountsQuery->accessibleTo($user);
         }
         $accounts = $accountsQuery->orderBy('name')->get();
         $accountIds = $accounts->pluck('id')->toArray();
@@ -282,7 +282,7 @@ class PostController extends Controller
         // 1. Get YouTube channel accounts accessible to current user
         $accountsQuery = Account::query()->youtube();
         if (!$user->isAdmin()) {
-            $accountsQuery->where('user_id', $user->id);
+            $accountsQuery->accessibleTo($user);
         }
         $accounts = $accountsQuery->orderBy('name')->get();
         $accountIds = $accounts->pluck('id')->toArray();
@@ -374,7 +374,7 @@ class PostController extends Controller
 
         $accountsQuery = Account::where('is_active', true);
         if (!$user->isAdmin()) {
-            $accountsQuery->where('user_id', $user->id);
+            $accountsQuery->accessibleTo($user);
         }
 
         if (!empty($selectedAccountId)) {

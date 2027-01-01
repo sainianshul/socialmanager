@@ -108,21 +108,21 @@ class DashboardController extends Controller
             return view('admin.dashboard', compact('managerStats'));
         }
 
-        // Scope all metrics and feeds to authenticated user's own accounts
-        $userAccountIds = Account::where('user_id', $user->id)->pluck('id')->toArray();
+        // Scope all metrics and feeds to authenticated user's accessible organization accounts
+        $userAccountIds = Account::accessibleTo($user)->pluck('id')->toArray();
 
         $channelsCount = count($userAccountIds);
         $totalPosts = Post::whereIn('account_id', $userAccountIds)->count();
         $totalComments = Comment::whereIn('account_id', $userAccountIds)->count();
-        $scheduledCount = ScheduledPost::where('user_id', $user->id)->where('status', ScheduledPost::STATUS_SCHEDULED)->count();
-        $publishedScheduledCount = ScheduledPost::where('user_id', $user->id)->where('status', ScheduledPost::STATUS_PUBLISHED)->count();
+        $scheduledCount = ScheduledPost::whereIn('account_id', $userAccountIds)->where('status', ScheduledPost::STATUS_SCHEDULED)->count();
+        $publishedScheduledCount = ScheduledPost::whereIn('account_id', $userAccountIds)->where('status', ScheduledPost::STATUS_PUBLISHED)->count();
         $commentsToday = Comment::whereIn('account_id', $userAccountIds)->whereDate('created_at', Carbon::today())->count();
         $repliedCount = Comment::whereIn('account_id', $userAccountIds)->where('status', Comment::STATUS_REPLIED)->count();
         $pendingReviewCount = Comment::whereIn('account_id', $userAccountIds)->whereIn('status', [Comment::STATUS_NEW, Comment::STATUS_PENDING_REVIEW])->count();
         $hiddenCount = Comment::whereIn('account_id', $userAccountIds)->where('status', Comment::STATUS_HIDDEN)->count();
         $newPostsMonth = Post::whereIn('account_id', $userAccountIds)->where('published_at', '>=', Carbon::now()->subDays(30))->count();
 
-        $accounts = Account::where('user_id', $user->id)->withCount(['posts', 'comments'])->get();
+        $accounts = Account::accessibleTo($user)->withCount(['posts', 'comments'])->get();
         $recentPosts = Post::whereIn('account_id', $userAccountIds)->with('account')->latest('published_at')->take(6)->get();
         $recentComments = Comment::whereIn('account_id', $userAccountIds)->with(['post', 'account'])->latest('commented_at')->take(5)->get();
 
