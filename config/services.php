@@ -50,6 +50,7 @@ return [
     'facebook' => [
         'client_id' => env('FACEBOOK_APP_ID'),
         'client_secret' => env('FACEBOOK_APP_KEY'),
+        'config_id' => env('FACEBOOK_CONFIG_ID'),
         'webhook_verify_token' => env('META_VERIFY_TOKEN'),
     ],
 

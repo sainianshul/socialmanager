@@ -28,6 +28,7 @@ class FacebookAuthController extends Controller
 {
     private string $appId;
     private string $appSecret;
+    private ?string $configId;
     private string $redirectUri;
     private string $apiVersion = 'v20.0';
 
@@ -35,6 +36,7 @@ class FacebookAuthController extends Controller
     {
         $this->appId = (string) (config('services.facebook.client_id') ?: env('FACEBOOK_APP_ID'));
         $this->appSecret = (string) (config('services.facebook.client_secret') ?: env('FACEBOOK_APP_KEY'));
+        $this->configId = config('services.facebook.config_id') ?: env('FACEBOOK_CONFIG_ID');
         $this->redirectUri = url('/auth/facebook/callback');
     }
 
@@ -82,16 +84,23 @@ class FacebookAuthController extends Controller
             'instagram_content_publish',
         ]);
 
-        $scopes = env('FACEBOOK_SCOPES', $defaultScopes);
-
-        $loginUrl = "https://www.facebook.com/{$this->apiVersion}/dialog/oauth?" . http_build_query([
+        $queryParams = [
             'client_id' => $this->appId,
             'redirect_uri' => $this->redirectUri,
-            'scope' => $scopes,
             'state' => $state,
             'response_type' => 'code',
-            'auth_type' => 'rerequest', // Prompts user again for any declined permissions
-        ]);
+        ];
+
+        if (!empty($this->configId)) {
+            // Facebook Login for Business uses config_id (must not send scope alongside config_id)
+            $queryParams['config_id'] = $this->configId;
+            $queryParams['override_default_response_type'] = 'true';
+        } else {
+            $queryParams['scope'] = env('FACEBOOK_SCOPES', $defaultScopes);
+            $queryParams['auth_type'] = 'rerequest'; // Prompts user again for any declined permissions
+        }
+
+        $loginUrl = "https://www.facebook.com/{$this->apiVersion}/dialog/oauth?" . http_build_query($queryParams);
 
         return redirect()->away($loginUrl);
     }
